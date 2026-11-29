@@ -6,8 +6,8 @@ import 'computer_play.dart';
 /// Computer-player behaviour for the seats the host fills with studio players.
 ///
 /// The host device is the single authority that drives these seats (see
-/// [GameplayController]) and a studio player never disconnects. How often a
-/// guess lands, and how long the seat waits, follows [ComputerPlayLevel]:
+/// [GameplayController]) and a studio player never disconnects. Every table
+/// uses the same pacing ([ComputerPlay]):
 ///  * a clue-giver offers a gentle, varied one-word hint (never the word), and
 ///  * a guesser misses some answers. A miss still answers the clue on the board.
 ///
@@ -71,9 +71,9 @@ class AiPlayer {
     'Everyday', 'Familiar', 'Common', 'Ordinary', 'Household', 'Simple',
   ];
 
-  /// A guess for [secretWord] at [level]. The roll is deterministic per turn
-  /// via [seed]. A hit says the word. A miss is a related wrong answer so the
-  /// other team gets a chance to steal.
+  /// A guess for [secretWord]. The roll is deterministic per turn via [seed].
+  /// A hit says the word. A miss is a related wrong answer so the other team
+  /// gets a chance to steal.
   ///
   /// It is given the [secretWord] only because it fills a seat (by design); the
   /// deliberate misses are what keep it fair rather than unbeatable.
@@ -84,7 +84,6 @@ class AiPlayer {
     String secretWord, {
     int seed = 0,
     String clue = '',
-    ComputerPlayLevel level = ComputerPlayLevel.medium,
   }) {
     final key = secretWord.trim().toLowerCase();
     if (key.isEmpty) return secretWord;
@@ -94,7 +93,7 @@ class AiPlayer {
       h = ((h ^ c) * 16777619) & 0x7fffffff;
     }
     final roll = (h % 1000) / 1000.0;
-    if (roll < level.guessAccuracy) return secretWord;
+    if (roll < ComputerPlay.guessAccuracy) return secretWord;
     return _plausibleMiss(key, h, clue);
   }
 

@@ -45,13 +45,6 @@ class GameplayController extends ChangeNotifier {
   /// When true (welcome intro still playing), humans and AI cannot submit.
   bool Function()? inputBlocked;
 
-  /// Host's Easy / Medium / Hard choice. Read when a computer seat is about
-  /// to speak, so the lobby choice applies to the game that follows.
-  ComputerPlayLevel Function()? playLevel;
-
-  ComputerPlayLevel get _playLevel =>
-      playLevel?.call() ?? ComputerPlayLevel.medium;
-
   /// True when the local human may type a clue/guess (on the clock).
   /// Host speech does **not** block — tapping Speak/Send stops Guy.
   /// A spotlight only blocks the seat it is holding. A leftover hold from the
@@ -747,7 +740,7 @@ class GameplayController extends ChangeNotifier {
 
     // Calm gaps so humans can read the board, plus a longer pause on some
     // turns so a computer seat does not answer on a metronome.
-    final aiDelay = _playLevel.pauseFor(
+    final aiDelay = ComputerPlay.pauseFor(
       wordIndex: s.wordIndex,
       exchangeCount: s.exchangeCount,
       guessing: s.step == TurnStep.awaitingGuess,
@@ -920,7 +913,6 @@ class GameplayController extends ChangeNotifier {
           seed: latest.wordIndex * 31 + latest.exchangeCount,
           // Answer the clue on the board, not just the word behind it.
           clue: latest.pendingClue ?? '',
-          level: _playLevel,
         ),
       );
     }
