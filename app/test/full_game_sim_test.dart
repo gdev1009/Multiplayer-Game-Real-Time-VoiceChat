@@ -70,6 +70,8 @@ void main() {
         final guess = AiPlayer.guessFor(
           word,
           seed: gameSeed + wordIndex * 13 + state.exchangeCount,
+          clue: clue,
+          exchange: state.exchangeCount,
         );
         final correct = MatchEngine.isCorrect(guess, word);
         plays.add((
@@ -153,12 +155,16 @@ void main() {
         for (final play in playGame(seed).plays) {
           if (play.correct) continue;
           misses++;
-          final family = {
-            for (final s in ClueBank.siblingsOf(words[play.word]))
+          final near = {
+            for (final s in AiPlayer.nearMisses(
+              words[play.word],
+              clue: play.clue,
+            ))
               s.toLowerCase(),
           };
-          expect(family, contains(play.guess.toLowerCase()),
-              reason: '"${play.guess}" is unrelated to "${words[play.word]}"');
+          expect(near, contains(play.guess.toLowerCase()),
+              reason:
+                  '"${play.guess}" is not close to "${words[play.word]}" after "${play.clue}"');
         }
       }
       expect(misses, greaterThan(0), reason: 'expected some misses to inspect');

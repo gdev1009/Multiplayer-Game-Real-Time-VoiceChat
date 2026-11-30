@@ -913,6 +913,7 @@ class GameplayController extends ChangeNotifier {
           seed: latest.wordIndex * 31 + latest.exchangeCount,
           // Answer the clue on the board, not just the word behind it.
           clue: latest.pendingClue ?? '',
+          exchange: latest.exchangeCount,
         ),
       );
     }

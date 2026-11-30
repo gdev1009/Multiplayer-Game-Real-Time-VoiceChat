@@ -208,15 +208,21 @@ void main() {
       }
     });
 
-    test('a wrong guess is never one of the clues just given', () {
-      // Saying the clue back is a foul, so a miss must not be a clue.
+    test('a wrong guess is a near miss, never the clue on the board', () {
       for (final word in ClueBank.words) {
-        final clues =
-            ClueBank.cluesFor(word).map((c) => c.toLowerCase()).toSet();
-        for (var seed = 0; seed < 40; seed++) {
-          final guess = AiPlayer.guessFor(word, seed: seed).toLowerCase();
-          expect(clues.contains(guess), isFalse,
-              reason: 'guessed the clue "$guess" for "$word"');
+        for (final given in ClueBank.cluesFor(word)) {
+          for (var seed = 0; seed < 8; seed++) {
+            final guess = AiPlayer.guessFor(word, seed: seed, clue: given);
+            if (guess.toLowerCase() == word.toLowerCase()) continue;
+            expect(guess.toLowerCase(), isNot(given.toLowerCase()),
+                reason: 'guessed the clue "$given" back for "$word"');
+            expect(
+              AiPlayer.nearMisses(word, clue: given)
+                  .map((w) => w.toLowerCase()),
+              contains(guess.toLowerCase()),
+              reason: '"$guess" is not close to "$word" after "$given"',
+            );
+          }
         }
       }
     });

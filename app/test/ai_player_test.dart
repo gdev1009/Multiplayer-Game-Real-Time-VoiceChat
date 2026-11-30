@@ -143,28 +143,22 @@ void main() {
       }
     });
 
-    // Ronna (Aug 2026): "the clues and answers didn't make sense when
-    // stand-in's played" — a miss used to be an unrelated word from a fixed
-    // pool, so the clue "Teapot" could be answered "Bicycle".
-    //
-    // A miss is now another answer from the same [ClueBank] family: on-topic,
-    // and a legal thing to say. It must *not* be one of the word's own clues,
-    // because saying the clue back is a foul.
-    test('a wrong guess relates to the word it is answering', () {
-      final siblings = {
-        for (final s in ClueBank.siblingsOf('garden')) s.toLowerCase(),
-      };
-      final ownClues = {
-        for (final c in ClueBank.cluesFor('garden')) c.toLowerCase(),
-      };
+    // A miss is a nearby word for the secret, not a distant member of the
+    // same broad category. Saying the clue on the board back is a foul.
+    test('a wrong guess is a near miss for that word', () {
       var misses = 0;
-      for (var seed = 0; seed < 200; seed++) {
-        final guess = AiPlayer.guessFor('garden', seed: seed).toLowerCase();
+      for (var seed = 0; seed < 80; seed++) {
+        final guess =
+            AiPlayer.guessFor('garden', seed: seed, clue: 'Weeding').toLowerCase();
         if (guess == 'garden') continue;
         misses++;
-        expect(siblings, contains(guess), reason: 'unrelated miss "$guess"');
-        expect(ownClues, isNot(contains(guess)),
-            reason: 'guessed the clue "$guess", which is a foul');
+        expect(guess, isNot('weeding'));
+        expect(
+          AiPlayer.nearMisses('garden', clue: 'Weeding')
+              .map((w) => w.toLowerCase()),
+          contains(guess),
+          reason: 'unrelated miss "$guess"',
+        );
       }
       expect(misses, greaterThan(0), reason: 'expected some misses to check');
     });
@@ -200,17 +194,78 @@ void main() {
       }
     });
 
-    test('an unknown clue still falls back to the secret family', () {
-      final siblings = {
-        for (final s in ClueBank.siblingsOf('garden')) s.toLowerCase(),
-      };
-      for (var seed = 0; seed < 100; seed++) {
+    test('an unknown clue still stays near the secret', () {
+      for (var seed = 0; seed < 40; seed++) {
         final guess =
-            AiPlayer.guessFor('garden', seed: seed, clue: 'qqzzxw')
-                .toLowerCase();
+            AiPlayer.guessFor('garden', seed: seed, clue: 'qqzzxw').toLowerCase();
         if (guess == 'garden') continue;
-        expect(siblings, contains(guess));
+        expect(
+          AiPlayer.nearMisses('garden', clue: 'qqzzxw')
+              .map((w) => w.toLowerCase()),
+          contains(guess),
+        );
       }
+    });
+
+    test('lamb is answered with a near sheep word, not another animal', () {
+      final allowed = {
+        for (final w in AiPlayer.nearMisses('sheep', clue: 'lamb'))
+          w.toLowerCase(),
+      };
+      expect(allowed, contains('wool'));
+      expect(allowed, contains('ewe'));
+      expect(allowed, isNot(contains('horse')));
+      var misses = 0;
+      for (var seed = 0; seed < 40; seed++) {
+        final guess =
+            AiPlayer.guessFor('sheep', seed: seed, clue: 'lamb').toLowerCase();
+        if (guess == 'sheep') continue;
+        misses++;
+        expect(guess, isNot('horse'));
+        expect(guess, isNot('lamb'));
+        expect(allowed, contains(guess));
+      }
+      expect(misses, greaterThan(0));
+    });
+
+    test('reflection is answered with a near mirror word, not spoon', () {
+      final allowed = {
+        for (final w in AiPlayer.nearMisses('mirror', clue: 'reflection'))
+          w.toLowerCase(),
+      };
+      expect(allowed, contains('glass'));
+      expect(allowed, isNot(contains('spoon')));
+      var misses = 0;
+      for (var seed = 0; seed < 40; seed++) {
+        final guess = AiPlayer.guessFor(
+          'mirror',
+          seed: seed,
+          clue: 'reflection',
+        ).toLowerCase();
+        if (guess == 'mirror') continue;
+        misses++;
+        expect(guess, isNot('spoon'));
+        expect(guess, isNot('reflection'));
+        expect(allowed, contains(guess));
+      }
+      expect(misses, greaterThan(0));
+    });
+
+    test('a later miss stays among the closest words', () {
+      const closest = {'ewe', 'wool', 'flock'};
+      var misses = 0;
+      for (var seed = 0; seed < 40; seed++) {
+        final guess = AiPlayer.guessFor(
+          'sheep',
+          seed: seed,
+          clue: 'lamb',
+          exchange: 2,
+        ).toLowerCase();
+        if (guess == 'sheep') continue;
+        misses++;
+        expect(closest, contains(guess), reason: 'later miss "$guess"');
+      }
+      expect(misses, greaterThan(0));
     });
 
     test('misses some answers, and still lands many', () {

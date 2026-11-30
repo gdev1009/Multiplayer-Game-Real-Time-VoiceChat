@@ -78,12 +78,14 @@ class AiPlayer {
   /// It is given the [secretWord] only because it fills a seat (by design); the
   /// deliberate misses are what keep it fair rather than unbeatable.
   ///
-  /// [clue] is the clue that was just given for this word. A miss is answered
-  /// to that clue, so a stand-in reads as someone who was listening.
+  /// [clue] is the clue that was just given for this word. A miss is a nearby
+  /// word for that clue and the secret, never another member of the whole
+  /// category. [exchange] moves a later miss toward the closest words.
   static String guessFor(
     String secretWord, {
     int seed = 0,
     String clue = '',
+    int exchange = 0,
   }) {
     final key = secretWord.trim().toLowerCase();
     if (key.isEmpty) return secretWord;
@@ -94,72 +96,77 @@ class AiPlayer {
     }
     final roll = (h % 1000) / 1000.0;
     if (roll < ComputerPlay.guessAccuracy) return secretWord;
-    return _plausibleMiss(key, h, clue);
+    return _plausibleMiss(key, h, clue, exchange);
+  }
+
+  /// Closest spoken near-misses, ahead of the word's own clue list.
+  ///
+  /// Ronna (Nov 2026): "lamb" was answered "horse", and "reflection" was
+  /// answered "spoon". The whole family is too wide. These are the words a
+  /// partner would actually be reaching for.
+  static const Map<String, List<String>> _closest = {
+    'sheep': ['Ewe', 'Wool'],
+    'mirror': ['Glass', 'Water'],
+  };
+
+  /// A short list of wrong answers that still sound like a near miss.
+  ///
+  /// The clue's own answers come first when it names a different word
+  /// ("pipes" → plumber, not a word from the secret's family). Otherwise the
+  /// list is the secret's closest words, then its other clues. The spoken
+  /// clue and the secret itself are left out. The whole family is never used.
+  static List<String> nearMisses(String secret, {String clue = ''}) {
+    final key = secret.trim().toLowerCase();
+    final spoken = clue.trim().toLowerCase();
+    final named = <String>[];
+    for (final answer in ClueBank.answersForClue(clue)) {
+      final lower = answer.toLowerCase();
+      if (lower.isEmpty || lower == key || lower == spoken) continue;
+      if (named.any((p) => p.toLowerCase() == lower)) continue;
+      named.add(answer);
+    }
+    if (named.isNotEmpty) return named;
+
+    final out = <String>[];
+    void add(String word) {
+      final trimmed = word.trim();
+      final lower = trimmed.toLowerCase();
+      if (lower.isEmpty || lower == key || lower == spoken) return;
+      if (out.any((p) => p.toLowerCase() == lower)) return;
+      out.add(trimmed);
+    }
+
+    for (final word in _closest[key] ?? const <String>[]) {
+      add(word);
+    }
+    for (final word in ClueBank.cluesFor(key)) {
+      add(word);
+    }
+    for (final word in _hints[key] ?? const <String>[]) {
+      add(word);
+    }
+    if (out.isNotEmpty) return out.length > 20 ? out.sublist(0, 20) : out;
+
+    final siblings = ClueBank.siblingsOf(key);
+    if (siblings.isNotEmpty) {
+      return siblings.length > 8 ? siblings.sublist(0, 8) : siblings;
+    }
+    return _missPool;
   }
 
   /// A believable wrong guess, picked deterministically from [h] so the same
   /// turn always yields the same miss.
   ///
-  /// Ronna (Aug 2026): "the clues and answers didn't make sense when stand-ins
-  /// played". A miss used to come from [_missPool] regardless of the word, so
-  /// the clue "Teapot" could be answered "Bicycle".
-  ///
-  /// Ronna (Sep 2026): "the clue might be pipe and they will say cake". Picking
-  /// from the *secret's* family fixed the first complaint but not this one — a
-  /// miss was still allowed to ignore the clue on the board, and it always did
-  /// when the secret the seat held had drifted from the word in play. So the
-  /// clue is answered first: another answer that same clue points at, then the
-  /// clue's own family, then (only for a clue nothing knows) the secret's
-  /// family. Guessing the clue itself would be a foul, so it is excluded.
-  static String _plausibleMiss(String key, int h, String clue) {
-    String? pick(List<String> from) {
-      final spoken = clue.trim().toLowerCase();
-      final pool = <String>[];
-      for (final w in from) {
-        final lower = w.trim().toLowerCase();
-        if (lower.isEmpty || lower == key || lower == spoken) continue;
-        if (pool.any((p) => p.toLowerCase() == lower)) continue;
-        pool.add(w);
-      }
-      return pool.isEmpty ? null : pool[h % pool.length];
-    }
-
-    if (clue.trim().isNotEmpty) {
-      final onClue = pick(ClueBank.answersForClue(clue)) ??
-          pick(ClueBank.familyForClue(clue)) ??
-          pick(_answersByHint[clue.trim().toLowerCase()] ?? const []);
-      if (onClue != null) return onClue;
-    }
-    final siblings = pick(ClueBank.siblingsOf(key));
-    if (siblings != null) return siblings;
-    final related = pick(<String>[...?_semanticClues[key], ...?_hints[key]]);
-    if (related != null) return related;
-    return pick(_missPool) ?? 'Hmm';
+  /// A later [exchange] stays inside the closest few words, so a second try
+  /// sounds nearer than the first.
+  static String _plausibleMiss(String key, int h, String clue, int exchange) {
+    final candidates = nearMisses(key, clue: clue);
+    if (candidates.isEmpty) return 'Hmm';
+    final span = exchange <= 0
+        ? candidates.length
+        : (candidates.length < 3 ? candidates.length : 3);
+    return candidates[h % span];
   }
-
-  /// Reverse index of the legacy clue tables: clue → the words it hints at, in
-  /// display form. It catches a clue a human typed that the curated bank does
-  /// not carry, so a stand-in can still answer on topic.
-  ///
-  /// Buckets wider than [_hintFanout] are dropped. Those are the category
-  /// placeholders the curated bank exists to replace — "Spot" alone stood for
-  /// 145 answers, so answering it would be the random guess all over again.
-  static const int _hintFanout = 6;
-
-  static final Map<String, List<String>> _answersByHint = () {
-    final out = <String, List<String>>{};
-    for (final table in [_semanticClues, _hints]) {
-      for (final entry in table.entries) {
-        final answer = entry.key[0].toUpperCase() + entry.key.substring(1);
-        for (final clue in entry.value) {
-          final bucket = out[clue.trim().toLowerCase()] ??= <String>[];
-          if (!bucket.contains(answer)) bucket.add(answer);
-        }
-      }
-    }
-    out.removeWhere((_, answers) => answers.length > _hintFanout);
-    return out;
-  }();
 
   /// A small pool of common, on-theme words used for a studio player's
   /// occasional wrong guess so a miss reads as a real person thinking aloud.
