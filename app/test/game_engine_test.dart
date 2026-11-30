@@ -474,6 +474,24 @@ void main() {
       expect(dealt.toSet(), hasLength(16));
     });
 
+    test('a game mixes starting letters from the whole bank', () {
+      final seen = <String>{};
+      for (var seed = 0; seed < 40; seed++) {
+        final dealt = WordBank.deal(10, random: Random(seed));
+        expect(dealt, hasLength(10));
+        expect(dealt.toSet(), hasLength(10));
+        final letters = dealt.map((w) => w[0].toLowerCase()).toSet();
+        expect(letters, hasLength(10), reason: dealt.join(', '));
+        seen.addAll(dealt);
+      }
+      expect(seen.length, greaterThan(40));
+      final alpha = [...WordBank.words]..sort();
+      expect(
+        WordBank.deal(10, random: Random(7)),
+        isNot(alpha.take(10).toList()),
+      );
+    });
+
     test('never runs short even if more than the bank is requested', () {
       final huge = WordBank.deal(WordBank.words.length + 5, random: Random(2));
       expect(huge, hasLength(WordBank.words.length + 5));

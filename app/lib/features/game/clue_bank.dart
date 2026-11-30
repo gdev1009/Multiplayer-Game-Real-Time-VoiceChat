@@ -445,13 +445,39 @@ class ClueBank {
     return [for (final w in family.keys) w[0].toUpperCase() + w.substring(1)];
   }
 
-  /// Returns [count] distinct words in random order.
+  /// Returns [count] distinct words, shuffled from the whole bank.
+  ///
+  /// The first pass takes one word from each starting letter before it repeats
+  /// a letter, so a game does not open on chicken, church, and coat.
   static List<String> deal(int count, {Random? random}) {
-    final pool = List<String>.of(words)..shuffle(random ?? Random());
-    if (count <= pool.length) return pool.take(count).toList();
+    final rng = random ?? Random();
+    final byLetter = <String, List<String>>{};
+    for (final word in words) {
+      final letter = word.isEmpty ? '#' : word[0].toLowerCase();
+      (byLetter[letter] ??= <String>[]).add(word);
+    }
+    for (final group in byLetter.values) {
+      group.shuffle(rng);
+    }
+    final letters = byLetter.keys.toList()..shuffle(rng);
+    final spread = <String>[];
+    var round = 0;
+    while (spread.length < words.length) {
+      var added = false;
+      for (final letter in letters) {
+        final group = byLetter[letter]!;
+        if (round >= group.length) continue;
+        spread.add(group[round]);
+        added = true;
+      }
+      if (!added) break;
+      round++;
+    }
+    if (spread.isEmpty) return const [];
+    if (count <= spread.length) return spread.take(count).toList();
     final out = <String>[];
     for (var i = 0; out.length < count; i++) {
-      out.add(pool[i % pool.length]);
+      out.add(spread[i % spread.length]);
     }
     return out;
   }
